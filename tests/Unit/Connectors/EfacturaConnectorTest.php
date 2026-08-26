@@ -34,3 +34,45 @@ it(description: 'sets `Bearer token` authentication header', closure: function (
     expect(value: $connector->getAuthenticator()->token)->toBe(expected: 'TEST_API_KEY')
         ->and(value: $connector->getAuthenticator()->prefix)->toBe(expected: 'Bearer');
 });
+
+it(description: 'keeps caching disabled for every download when disabled via config', closure: function (): void {
+    config()->set('anaf.efactura.cache.enabled', false);
+
+    $connector = new EfacturaConnector('TEST_API_KEY');
+
+    expect(value: $connector->isCachingDisabled())->toBeTrue();
+
+    $connector->consumeCacheFlags();
+
+    expect(value: $connector->isCachingDisabled())->toBeTrue();
+});
+
+it(description: 'disables caching only for the next request when requested explicitly', closure: function (): void {
+    config()->set('anaf.efactura.cache.enabled', true);
+
+    $connector = new EfacturaConnector('TEST_API_KEY');
+
+    expect(value: $connector->isCachingDisabled())->toBeFalse();
+
+    $connector->disableCaching();
+
+    expect(value: $connector->isCachingDisabled())->toBeTrue();
+
+    $connector->consumeCacheFlags();
+
+    expect(value: $connector->isCachingDisabled())->toBeFalse();
+});
+
+it(description: 'invalidates cache only for the next request', closure: function (): void {
+    $connector = new EfacturaConnector('TEST_API_KEY');
+
+    expect(value: $connector->shouldInvalidateCache())->toBeFalse();
+
+    $connector->invalidateCache();
+
+    expect(value: $connector->shouldInvalidateCache())->toBeTrue();
+
+    $connector->consumeCacheFlags();
+
+    expect(value: $connector->shouldInvalidateCache())->toBeFalse();
+});

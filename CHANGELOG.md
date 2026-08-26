@@ -2,6 +2,15 @@
 
 All notable changes to `laravel-anaf` will be documented in this file.
 
+## Unreleased
+
+### What's Changed
+
+* PHP 8.5 support (composer constraint + CI matrix)
+* Test suite runs on Pest 5 / PHPUnit 13 on PHP >= 8.4 (Pest 4 is kept for PHP 8.3)
+* Fix: `ANAF_EFACTURA_CACHE_ENABLED=false` was only honoured for the first `downloadInvoice()` call on a connector; it now stays disabled for every request. `disableCaching()` / `invalidateCache()` remain one-shot flags for the next request.
+* `composer test:types` / `test:type-coverage` run with an explicit 1G memory limit so they no longer crash on a default `php.ini`
+
 ## v0.4.0 - 2026-07-06
 
 ### What's Changed
