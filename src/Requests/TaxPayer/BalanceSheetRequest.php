@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Pristavu\Anaf\Requests\TaxPayer;
 
 use InvalidArgumentException;
+use Pristavu\Anaf\Dto\TaxPayer\BalanceSheet;
 use Pristavu\Anaf\Exceptions\AnafException;
+use Pristavu\Anaf\Responses\TaxPayer\BalanceSheetResponse;
 use Pristavu\Anaf\Support\Validate;
 use Saloon\Enums\Method;
 use Saloon\Http\Request;
@@ -46,20 +48,18 @@ class BalanceSheetRequest extends Request
         );
     }
 
-    public function createDtoFromResponse(Response $response): array
+    public function createDtoFromResponse(Response $response): BalanceSheetResponse
     {
-
         if ($response->json('eroare')) {
-            return [
-                'success' => false,
-                'error' => $response->json('eroare'),
-            ];
+            return new BalanceSheetResponse(success: false, error: (string) $response->json('eroare'));
         }
 
-        return [
-            'success' => $response->status() === 200,
-            'data' => $response->json(),
-        ];
+        $data = $response->json();
+
+        return new BalanceSheetResponse(
+            success: $response->status() === 200,
+            data: $data === [] ? null : BalanceSheet::fromArray($data),
+        );
     }
 
     protected function defaultQuery(): array

@@ -8,6 +8,7 @@ use Pristavu\Anaf\Enums\DocumentStandard;
 use Pristavu\Anaf\Exceptions\AnafException;
 use Pristavu\Anaf\Responses\Efactura\ConvertInvoiceErrorResponse;
 use Pristavu\Anaf\Responses\Efactura\ConvertInvoiceResponse;
+use RuntimeException;
 use Saloon\Contracts\Body\HasBody;
 use Saloon\Enums\Method;
 use Saloon\Http\Request;
@@ -28,7 +29,7 @@ final class ConvertInvoiceRequest extends Request implements HasBody
 
     public function __construct(
         private readonly string $xml,
-        private readonly ?DocumentStandard $standard = DocumentStandard::FACT1,
+        private readonly DocumentStandard $standard = DocumentStandard::FACT1,
         private readonly bool $withoutValidation = false,
     ) {
         //
@@ -69,7 +70,13 @@ final class ConvertInvoiceRequest extends Request implements HasBody
     protected function defaultBody(): string
     {
         if (file_exists($this->xml)) {
-            return file_get_contents($this->xml);
+            $content = file_get_contents($this->xml);
+
+            if ($content === false) {
+                throw new RuntimeException(sprintf('Unable to read the XML file "%s".', $this->xml));
+            }
+
+            return $content;
         }
 
         return $this->xml;

@@ -4,12 +4,23 @@ declare(strict_types=1);
 
 namespace Pristavu\Anaf\Models;
 
+use DateTimeImmutable;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Pristavu\Anaf\Database\Factories\AccessTokenFactory;
 use Saloon\Http\Auth\AccessTokenAuthenticator;
 
-/** @codeCoverageIgnore  */
+/**
+ * @property int $id
+ * @property int $user_id
+ * @property string $provider
+ * @property string $access_token
+ * @property string|null $refresh_token
+ * @property \Illuminate\Support\Carbon|null $expires_at
+ * @property \Illuminate\Support\Carbon|null $created_at
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ */
 final class AccessToken extends Model
 {
     /** @use HasFactory<AccessTokenFactory> */
@@ -28,11 +39,27 @@ final class AccessToken extends Model
      */
     public function authenticator(): AccessTokenAuthenticator
     {
+        $expiresAt = $this->getAttribute('expires_at');
+
         return new AccessTokenAuthenticator(
-            accessToken: $this->attributes['access_token'],
-            refreshToken: $this->attributes['refresh_token'],
-            expiresAt: $this->attributes['expires_at']
+            accessToken: $this->getAttribute('access_token'),
+            refreshToken: $this->getAttribute('refresh_token'),
+            expiresAt: $expiresAt instanceof DateTimeInterface ? DateTimeImmutable::createFromInterface($expiresAt) : null,
         );
+    }
+
+    /**
+     * Persist the values of a (refreshed) authenticator on this model.
+     */
+    public function storeAuthenticator(AccessTokenAuthenticator $authenticator): self
+    {
+        $this->forceFill([
+            'access_token' => $authenticator->getAccessToken(),
+            'refresh_token' => $authenticator->getRefreshToken(),
+            'expires_at' => $authenticator->getExpiresAt(),
+        ])->save();
+
+        return $this;
     }
 
     /**
@@ -44,7 +71,7 @@ final class AccessToken extends Model
     {
         return [
             'provider' => 'string',
-            'token' => 'string',
+            'access_token' => 'string',
             'refresh_token' => 'string',
             'expires_at' => 'datetime',
             'created_at' => 'datetime',

@@ -6,7 +6,10 @@ namespace Pristavu\Anaf\Concerns;
 
 use Carbon\CarbonPeriod;
 use Einvoicing\Invoice;
+use Generator;
+use Illuminate\Support\LazyCollection;
 use InvalidArgumentException;
+use Pristavu\Anaf\Dto\Efactura\Message;
 use Pristavu\Anaf\Enums\DocumentStandard;
 use Pristavu\Anaf\Enums\MessageType;
 use Pristavu\Anaf\Enums\XmlStandard;
@@ -30,6 +33,7 @@ use Pristavu\Anaf\Responses\Efactura\UploadInvoiceResponse;
 use Pristavu\Anaf\Responses\Efactura\ValidateErrorResponse;
 use Pristavu\Anaf\Responses\Efactura\ValidateInvoiceResponse;
 use Pristavu\Anaf\Support\Validate;
+use RuntimeException;
 use Saloon\Exceptions\Request\FatalRequestException;
 use Saloon\Exceptions\Request\RequestException;
 
@@ -42,7 +46,7 @@ trait SupportEfactura
      * Retrieve e-invoice messages for a specific Fiscal Identification Code within the last given number of days.
      *
      * @param  int  $cif  The Fiscal Identification Code of the entity.
-     * @param  int|null  $days  The number of days to look back for messages. Defaults to 60 days if null.
+     * @param  int  $days  The number of days to look back for messages (1-60). Defaults to 60.
      * @param  MessageType|null  $type  Optional filter for message type.
      *
      * @throws FatalRequestException
@@ -51,7 +55,7 @@ trait SupportEfactura
      *
      * @see https://mfinante.gov.ro/static/10/eFactura/listamesaje.html
      */
-    public function messages(int $cif, ?int $days = 60, ?MessageType $type = null): MessagesResponse|ErrorResponse
+    public function messages(int $cif, int $days = 60, ?MessageType $type = null): MessagesResponse|ErrorResponse
     {
         if (! Validate::cif($cif)) {
             throw new InvalidArgumentException('The provided CIF is invalid.');
@@ -67,7 +71,7 @@ trait SupportEfactura
      *
      * @param  int  $cif  The Fiscal Identification Code of the entity.
      * @param  CarbonPeriod  $period  The time period to filter messages.
-     * @param  int|null  $page  The page number for pagination. Defaults to 1 if null.
+     * @param  int  $page  The page number for pagination. Defaults to 1.
      * @param  MessageType|null  $type  Optional filter for message type. Defaults to null if not provided.
      *
      * @throws FatalRequestException
@@ -75,7 +79,7 @@ trait SupportEfactura
      *
      * @see https://mfinante.gov.ro/static/10/eFactura/listamesaje.html
      */
-    public function messagesPaginated(int $cif, CarbonPeriod $period, ?int $page = 1, ?MessageType $type = null): MessagesPaginatedResponse|ErrorResponse
+    public function messagesPaginated(int $cif, CarbonPeriod $period, int $page = 1, ?MessageType $type = null): MessagesPaginatedResponse|ErrorResponse
     {
         if (! Validate::cif($cif)) {
             throw new InvalidArgumentException('The provided CIF is invalid.');
@@ -84,6 +88,44 @@ trait SupportEfactura
         $request = new MessagesPaginatedRequest($cif, $period, $page, $type);
 
         return $this->send($request)->dtoOrFail();
+    }
+
+    /**
+     * Lazily iterate over every message in the given period, fetching pages on demand.
+     * Throws RuntimeException when ANAF returns an error payload for a page.
+     *
+     * @param  int  $cif  The Fiscal Identification Code of the entity.
+     * @param  CarbonPeriod  $period  The time period to filter messages.
+     * @param  MessageType|null  $type  Optional filter for message type.
+     * @return LazyCollection<int, Message>
+     *
+     * @throws FatalRequestException
+     * @throws RequestException
+     * @throws InvalidArgumentException
+     */
+    public function allMessages(int $cif, CarbonPeriod $period, ?MessageType $type = null): LazyCollection
+    {
+        if (! Validate::cif($cif)) {
+            throw new InvalidArgumentException('The provided CIF is invalid.');
+        }
+
+        return LazyCollection::make(function () use ($cif, $period, $type): Generator {
+            $page = 1;
+
+            do {
+                $response = $this->messagesPaginated($cif, $period, $page, $type);
+
+                if ($response instanceof ErrorResponse) {
+                    throw new RuntimeException($response->error);
+                }
+
+                foreach ($response->messages as $message) {
+                    yield $message;
+                }
+
+                $page++;
+            } while ($page <= $response->meta->last_page);
+        });
     }
 
     /**
@@ -117,14 +159,14 @@ trait SupportEfactura
      * Validate an e-invoice XML file or content against the specified standard.
      *
      * @param  string  $xml  The XML content or path of the e-invoice to validate.
-     * @param  DocumentStandard|null  $standard  The document standard to validate against.
+     * @param  DocumentStandard  $standard  The document standard to validate against.
      *
      * @throws FatalRequestException
      * @throws RequestException
      *
      * @see https://mfinante.gov.ro/static/10/eFactura/validare.html
      */
-    public function validateInvoice(string $xml, ?DocumentStandard $standard = DocumentStandard::FACT1): ValidateInvoiceResponse|ValidateErrorResponse
+    public function validateInvoice(string $xml, DocumentStandard $standard = DocumentStandard::FACT1): ValidateInvoiceResponse|ValidateErrorResponse
     {
         $request = new ValidateInvoiceRequest(xml: $xml, standard: $standard);
 
@@ -136,17 +178,17 @@ trait SupportEfactura
      *
      * @param  int  $cif  The Fiscal Identification Code of the entity.
      * @param  string  $xml  The XML content or path of the e-invoice to upload.
-     * @param  XmlStandard|null  $standard  The XML standard of the e-invoice. Defaults to UBL.
-     * @param  bool|null  $isExternal  Indicates if the invoice customer is external (not a romanian entity). Defaults to false.
-     * @param  bool|null  $isSelfInvoice  Indicates if the invoice is a self-invoice. Defaults to false.
-     * @param  bool|null  $isLegalEnforcement  Indicates if the invoice is related to legal enforcement. Defaults to false.
+     * @param  XmlStandard  $standard  The XML standard of the e-invoice. Defaults to UBL.
+     * @param  bool  $isExternal  Indicates if the invoice customer is external (not a romanian entity). Defaults to false.
+     * @param  bool  $isSelfInvoice  Indicates if the invoice is a self-invoice. Defaults to false.
+     * @param  bool  $isLegalEnforcement  Indicates if the invoice is related to legal enforcement. Defaults to false.
      *
      * @throws FatalRequestException
      * @throws RequestException
      *
      * @see https://mfinante.gov.ro/static/10/eFactura/upload.html
      */
-    public function uploadInvoice(int $cif, string $xml, ?XmlStandard $standard = XmlStandard::UBL, ?bool $isExternal = false, ?bool $isSelfInvoice = false, ?bool $isLegalEnforcement = false): UploadInvoiceResponse|UploadInvoiceErrorResponse
+    public function uploadInvoice(int $cif, string $xml, XmlStandard $standard = XmlStandard::UBL, bool $isExternal = false, bool $isSelfInvoice = false, bool $isLegalEnforcement = false): UploadInvoiceResponse|UploadInvoiceErrorResponse
     {
         if (! Validate::cif($cif)) {
             throw new InvalidArgumentException('The provided CIF is invalid.');
@@ -162,17 +204,17 @@ trait SupportEfactura
      *
      * @param  int  $cif  The Fiscal Identification Code of the entity.
      * @param  string  $xml  The XML content or path of the e-invoice to upload.
-     * @param  XmlStandard|null  $standard  The XML standard of the e-invoice. Defaults to UBL.
-     * @param  bool|null  $isExternal  Indicates if the invoice customer is external (not a romanian entity). Defaults to false.
-     * @param  bool|null  $isSelfInvoice  Indicates if the invoice is a self-invoice. Defaults to false.
-     * @param  bool|null  $isLegalEnforcement  Indicates if the invoice is related to legal enforcement. Defaults to false.
+     * @param  XmlStandard  $standard  The XML standard of the e-invoice. Defaults to UBL.
+     * @param  bool  $isExternal  Indicates if the invoice customer is external (not a romanian entity). Defaults to false.
+     * @param  bool  $isSelfInvoice  Indicates if the invoice is a self-invoice. Defaults to false.
+     * @param  bool  $isLegalEnforcement  Indicates if the invoice is related to legal enforcement. Defaults to false.
      *
      * @throws FatalRequestException
      * @throws RequestException
      *
      * @see https://mfinante.gov.ro/static/10/eFactura/upload.html
      */
-    public function uploadInvoiceB2C(int $cif, string $xml, ?XmlStandard $standard = XmlStandard::UBL, ?bool $isExternal = false, ?bool $isSelfInvoice = false, ?bool $isLegalEnforcement = false): UploadInvoiceResponse|UploadInvoiceErrorResponse
+    public function uploadInvoiceB2C(int $cif, string $xml, XmlStandard $standard = XmlStandard::UBL, bool $isExternal = false, bool $isSelfInvoice = false, bool $isLegalEnforcement = false): UploadInvoiceResponse|UploadInvoiceErrorResponse
     {
         if (! Validate::cif($cif)) {
             throw new InvalidArgumentException('The provided CIF is invalid.');
@@ -205,15 +247,15 @@ trait SupportEfactura
      * Convert an e-invoice XML file or content to PDF.
      *
      * @param  string  $xml  The XML content or path of the e-invoice to convert.
-     * @param  DocumentStandard|null  $standard  The document standard to convert against.
-     * @param  bool|null  $withoutValidation  If true, skips validation before conversion
+     * @param  DocumentStandard  $standard  The document standard to convert against.
+     * @param  bool  $withoutValidation  If true, skips validation before conversion
      *
      * @throws FatalRequestException
      * @throws RequestException
      *
      * @see https://mfinante.gov.ro/static/10/eFactura/xmltopdf.html
      */
-    public function convertInvoice(string $xml, ?DocumentStandard $standard = DocumentStandard::FACT1, ?bool $withoutValidation = false): ConvertInvoiceResponse|ConvertInvoiceErrorResponse
+    public function convertInvoice(string $xml, DocumentStandard $standard = DocumentStandard::FACT1, bool $withoutValidation = false): ConvertInvoiceResponse|ConvertInvoiceErrorResponse
     {
         $request = new ConvertInvoiceRequest(xml: $xml, standard: $standard, withoutValidation: $withoutValidation);
 

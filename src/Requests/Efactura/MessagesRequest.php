@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pristavu\Anaf\Requests\Efactura;
 
+use InvalidArgumentException;
 use Pristavu\Anaf\Contracts\AnafResponse;
 use Pristavu\Anaf\Dto\Efactura\Message;
 use Pristavu\Anaf\Enums\MessageType;
@@ -29,9 +30,13 @@ final class MessagesRequest extends Request
 
     public function __construct(
         private readonly int $cif,
-        private readonly ?int $days = 60,
+        private readonly int $days = 60,
         private readonly ?MessageType $type = null
-    ) {}
+    ) {
+        if ($this->days < 1 || $this->days > 60) {
+            throw new InvalidArgumentException('The number of days must be between 1 and 60.');
+        }
+    }
 
     public function resolveEndpoint(): string
     {
@@ -58,7 +63,7 @@ final class MessagesRequest extends Request
 
         return new MessagesResponse(
             success: $response->status() === 200,
-            hash: $response->json('serial'),
+            hash: (string) $response->json('serial', ''),
             messages: Message::collect($response),
         );
     }

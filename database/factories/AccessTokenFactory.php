@@ -7,10 +7,16 @@ namespace Pristavu\Anaf\Database\Factories;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Pristavu\Anaf\Models\AccessToken;
 
+/**
+ * @extends Factory<AccessToken>
+ */
 class AccessTokenFactory extends Factory
 {
     protected $model = AccessToken::class;
 
+    /**
+     * @return array<model-property<AccessToken>, mixed>
+     */
     public function definition(): array
     {
         return [

@@ -39,3 +39,13 @@ it('sends no proxy config when none is configured', function (): void {
 
     expect($pending->config()->all())->not->toHaveKey('proxy');
 });
+
+it(description: 'reads retry settings from config', closure: function (): void {
+    config()->set('anaf.retries', ['tries' => 4, 'interval' => 100, 'exponential_backoff' => true]);
+
+    $connector = new TaxPayerConnector();
+
+    expect($connector->tries)->toBe(4)
+        ->and($connector->retryInterval)->toBe(100)
+        ->and($connector->useExponentialBackoff)->toBeTrue();
+});

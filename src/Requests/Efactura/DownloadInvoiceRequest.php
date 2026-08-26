@@ -33,7 +33,7 @@ final class DownloadInvoiceRequest extends Request implements Cacheable
     protected Method $method = Method::GET;
 
     public function __construct(
-        private readonly int $downloadId,
+        public readonly int $downloadId,
     ) {}
 
     public function resolveEndpoint(): string

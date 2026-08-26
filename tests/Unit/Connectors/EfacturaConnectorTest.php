@@ -76,3 +76,28 @@ it(description: 'invalidates cache only for the next request', closure: function
 
     expect(value: $connector->shouldInvalidateCache())->toBeFalse();
 });
+
+it(description: 'reads retry settings from config', closure: function (): void {
+    config()->set('anaf.retries', ['tries' => 3, 'interval' => 250, 'exponential_backoff' => false]);
+
+    $connector = new EfacturaConnector('TEST_API_KEY');
+
+    expect($connector->tries)->toBe(3)
+        ->and($connector->retryInterval)->toBe(250)
+        ->and($connector->useExponentialBackoff)->toBeFalse();
+});
+
+it(description: 'retries failed requests according to config', closure: function (): void {
+    config()->set('anaf.retries', ['tries' => 2, 'interval' => 0, 'exponential_backoff' => false]);
+
+    $mockClient = new Saloon\Http\Faking\MockClient([
+        Saloon\Http\Faking\MockResponse::make(body: ['message' => 'boom'], status: 503),
+        Saloon\Http\Faking\MockResponse::make(body: ['serial' => 'x', 'mesaje' => []], status: 200),
+    ]);
+
+    $connector = (new EfacturaConnector('TEST_API_KEY'))->withMockClient($mockClient);
+    $response = $connector->messages(8000000000, 1);
+
+    expect($response->success)->toBeTrue();
+    $mockClient->assertSentCount(2);
+});

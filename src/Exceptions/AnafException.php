@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Pristavu\Anaf\Exceptions;
 
-use Exception;
+use Saloon\Exceptions\Request\RequestException;
 use Saloon\Http\Response;
 
-class AnafException extends Exception
+/**
+ * Extends Saloon's RequestException so failed responses take part in the
+ * connector retry loop (see config('anaf.retries')).
+ */
+class AnafException extends RequestException
 {
-    public function __construct(public ?Response $response, string $message, int $code)
+    public function __construct(Response $response, string $message, int $code)
     {
-        parent::__construct($message, $code);
+        parent::__construct($response, $message, $code);
     }
 }

@@ -6,12 +6,16 @@ namespace Pristavu\Anaf\Support;
 
 use DOMDocument;
 use DOMElement;
+use DOMNamedNodeMap;
 use DOMNode;
 use InvalidArgumentException;
 
 /** @codeCoverageIgnore  */
 class XmlToArray
 {
+    /**
+     * @return array<string, mixed>
+     */
     public static function convert(string $xml, bool $outputRoot = false): array
     {
         $array = self::xmlStringToArray($xml);
@@ -22,6 +26,9 @@ class XmlToArray
         return $array;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     protected static function xmlStringToArray(string $xmlString): array
     {
         $previous = libxml_use_internal_errors(true);
@@ -42,6 +49,7 @@ class XmlToArray
 
         $root = $doc->documentElement;
         $output = self::domNodeToArray($root);
+        $output = is_array($output) ? $output : ['@content' => $output];
         // Use localName to be namespace-agnostic
         $output['@root'] = $root->localName ?? $root->tagName;
 
@@ -50,6 +58,9 @@ class XmlToArray
         return $output;
     }
 
+    /**
+     * @return string|array<string, mixed>
+     */
     protected static function domNodeToArray(DOMNode $node): string|array
     {
         $output = [];
@@ -59,27 +70,34 @@ class XmlToArray
                 $output = mb_trim($node->textContent);
                 break;
             case XML_ELEMENT_NODE:
+                $children = [];
+                $text = '';
                 for ($i = 0, $m = $node->childNodes->length; $i < $m; $i++) {
                     $child = $node->childNodes->item($i);
+
+                    if (! $child instanceof DOMNode) {
+                        continue;
+                    }
+
                     $v = self::domNodeToArray($child);
                     if ($child instanceof DOMElement) {
                         // Use localName to avoid leaking namespace prefixes into keys
                         $t = $child->localName ?? $child->tagName;
-                        if (! isset($output[$t])) {
-                            $output[$t] = [];
-                        }
-                        $output[$t][] = $v;
-                    } elseif ($v || $v === '0') {
-                        $output = (string) $v;
+                        $children[$t][] = $v;
+                    } elseif (is_string($v) && $v !== '') {
+                        $text = $v;
                     }
                 }
-                if ($node->attributes->length && ! is_array($output)) { // Has attributes but isn't an array
+                $output = $children === [] ? $text : $children;
+                $attributes = $node->attributes;
+
+                if ($attributes instanceof DOMNamedNodeMap && $attributes->length && ! is_array($output)) { // Has attributes but isn't an array
                     $output = ['@content' => $output]; // Change output into an array.
                 }
                 if (is_array($output)) {
-                    if ($node->attributes->length) {
+                    if ($attributes instanceof DOMNamedNodeMap && $attributes->length) {
                         $a = [];
-                        foreach ($node->attributes as $attrName => $attrNode) {
+                        foreach ($attributes as $attrName => $attrNode) {
                             $a[$attrName] = (string) $attrNode->value;
                         }
                         $output['@attributes'] = $a;

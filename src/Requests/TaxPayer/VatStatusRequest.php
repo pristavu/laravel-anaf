@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Pristavu\Anaf\Requests\TaxPayer;
 
 use InvalidArgumentException;
+use Pristavu\Anaf\Dto\TaxPayer\VatStatus;
 use Pristavu\Anaf\Exceptions\AnafException;
+use Pristavu\Anaf\Responses\TaxPayer\VatStatusResponse;
 use Pristavu\Anaf\Support\Validate;
 use Saloon\Contracts\Body\HasBody;
 use Saloon\Enums\Method;
@@ -48,21 +50,23 @@ class VatStatusRequest extends Request implements HasBody
         );
     }
 
-    public function createDtoFromResponse(Response $response): array
+    public function createDtoFromResponse(Response $response): VatStatusResponse
     {
         if ($response->json('eroare')) {
-            return [
-                'success' => false,
-                'error' => $response->json('eroare'),
-            ];
+            return new VatStatusResponse(success: false, error: (string) $response->json('eroare'));
         }
 
-        return [
-            'success' => $response->status() === 200,
-            'data' => $response->json('found.0', []),
-        ];
+        $found = $response->json('found.0');
+
+        return new VatStatusResponse(
+            success: $response->status() === 200,
+            data: is_array($found) && $found !== [] ? VatStatus::fromArray($found) : null,
+        );
     }
 
+    /**
+     * @return array<int, array{cui: int, data: string|null}>
+     */
     protected function defaultBody(): array
     {
         return [

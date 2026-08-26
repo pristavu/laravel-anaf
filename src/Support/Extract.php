@@ -102,26 +102,60 @@ class Extract implements Arrayable
      */
     private function unzip(): void
     {
-
         $tmp = tmpfile();
+
+        if ($tmp === false) {
+            throw new RuntimeException('Unable to create a temporary file for the archive.');
+        }
+
         fwrite($tmp, $this->archive);
 
         $zip = new ZipArchive();
-        $zip->open(stream_get_meta_data($tmp)['uri']);
+        $path = stream_get_meta_data($tmp)['uri'] ?? '';
+        $result = $zip->open($path, ZipArchive::RDONLY);
 
-        collect(range(0, $zip->numFiles - 1))
-            ->map(fn (int $index): string|false => $zip->getNameIndex($index))
-            ->each(function (string $name) use ($zip): void {
-                if (str_starts_with($name, 'semnatura_')) {
-                    $this->xmlSignature = $zip->getFromName($name);
-                } else {
-                    $this->xmlInvoice = $zip->getFromName($name);
-                }
-            });
+        if ($result !== true) {
+            fclose($tmp);
+
+            throw new RuntimeException(sprintf('Unable to open the archive (ZipArchive error %s).', $result));
+        }
+
+        $invoice = null;
+        $signature = null;
+
+        for ($index = 0; $index < $zip->numFiles; $index++) {
+            $name = $zip->getNameIndex($index);
+
+            if ($name === false || str_ends_with($name, '/') || ! str_ends_with(mb_strtolower($name), '.xml')) {
+                continue;
+            }
+
+            $content = $zip->getFromIndex($index);
+
+            if ($content === false) {
+                continue;
+            }
+
+            if (str_starts_with(basename($name), 'semnatura_')) {
+                $signature ??= $content;
+            } else {
+                $invoice ??= $content;
+            }
+        }
 
         $zip->close();
         fclose($tmp);
 
+        if ($invoice === null) {
+            throw new RuntimeException('The archive does not contain an XML invoice.');
+        }
+
+        if ($signature === null) {
+            throw new RuntimeException('The archive does not contain an XML signature (semnatura_*.xml).');
+        }
+
+        $this->xmlInvoice = $invoice;
+        $this->xmlSignature = $signature;
     }
 
     /**

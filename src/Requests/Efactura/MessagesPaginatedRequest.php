@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Pristavu\Anaf\Requests\Efactura;
 
+use Carbon\CarbonInterface;
 use Carbon\CarbonPeriod;
+use InvalidArgumentException;
 use Pristavu\Anaf\Contracts\AnafResponse;
 use Pristavu\Anaf\Enums\MessageType;
 use Pristavu\Anaf\Exceptions\AnafException;
@@ -29,7 +31,11 @@ final class MessagesPaginatedRequest extends Request
         private readonly CarbonPeriod $period,
         private readonly int $page = 1,
         private readonly ?MessageType $type = null
-    ) {}
+    ) {
+        if (! $this->period->getEndDate() instanceof CarbonInterface) {
+            throw new InvalidArgumentException('The period must have an end date.');
+        }
+    }
 
     public function resolveEndpoint(): string
     {
@@ -63,7 +69,7 @@ final class MessagesPaginatedRequest extends Request
         $query = [
             'cif' => $this->cif,
             'startTime' => $this->period->getStartDate()->getTimestamp() * 1000,
-            'endTime' => $this->period->getEndDate()->getTimestamp() * 1000,
+            'endTime' => $this->period->getEndDate()?->getTimestamp() * 1000,
             'pagina' => $this->page,
         ];
 

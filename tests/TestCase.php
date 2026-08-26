@@ -27,6 +27,8 @@ class TestCase extends Orchestra
     public function getEnvironmentSetUp($app): void
     {
         config()->set('database.default', 'testing');
+        // Keep rate-limit counters in memory so they never leak between test runs.
+        config()->set('anaf.efactura.rate_limit.store', 'array');
 
         /*
          foreach (\Illuminate\Support\Facades\File::allFiles(__DIR__ . '/database/migrations') as $migration) {
