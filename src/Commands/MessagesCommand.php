@@ -29,7 +29,7 @@ final class MessagesCommand extends Command
     {
         $cif = $this->argument('cif');
 
-        if (! is_string($cif) && ! is_int($cif)) {
+        if (! is_string($cif)) {
             $this->error('The provided CIF is invalid.');
 
             return self::INVALID;
@@ -64,7 +64,7 @@ final class MessagesCommand extends Command
         }
 
         try {
-            $response = $connector->messages((int) preg_replace('/\D/', '', (string) $cif), (int) $this->option('days'), $type);
+            $response = $connector->messages((int) preg_replace('/\D/', '', $cif), (int) $this->option('days'), $type);
         } catch (Throwable $exception) {
             $this->error($exception->getMessage());
 
