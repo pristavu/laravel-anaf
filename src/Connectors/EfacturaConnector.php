@@ -18,8 +18,13 @@ final class EfacturaConnector extends Connector
 
     private int $timeoutInSeconds;
 
-    private bool $disableCaching;
+    /** Caching disabled globally via config (persists across requests). */
+    private bool $cachingDisabledByConfig;
 
+    /** One-shot flag: disable caching for the next request only. */
+    private bool $disableCaching = false;
+
+    /** One-shot flag: invalidate the cache for the next request only. */
     private bool $invalidateCache = false;
 
     public function __construct(
@@ -27,7 +32,7 @@ final class EfacturaConnector extends Connector
     ) {
         $this->testMode = config('anaf.efactura.test_mode', false);
         $this->timeoutInSeconds = (int) config('anaf.request_timeout', 15);
-        $this->disableCaching = config('anaf.efactura.cache.enabled', true) === false;
+        $this->cachingDisabledByConfig = (bool) config('anaf.efactura.cache.enabled', true) === false;
     }
 
     /**
@@ -35,7 +40,6 @@ final class EfacturaConnector extends Connector
      */
     public function invalidateCache(): self
     {
-
         $this->invalidateCache = true;
 
         return $this;
@@ -46,11 +50,34 @@ final class EfacturaConnector extends Connector
      */
     public function disableCaching(): self
     {
-
         $this->disableCaching = true;
 
         return $this;
+    }
 
+    /**
+     * Whether caching is disabled for the next request (via config or explicitly).
+     */
+    public function isCachingDisabled(): bool
+    {
+        return $this->cachingDisabledByConfig || $this->disableCaching;
+    }
+
+    /**
+     * Whether the cache should be invalidated for the next request.
+     */
+    public function shouldInvalidateCache(): bool
+    {
+        return $this->invalidateCache;
+    }
+
+    /**
+     * Reset the one-shot cache flags after they have been applied to a request.
+     */
+    public function consumeCacheFlags(): void
+    {
+        $this->invalidateCache = false;
+        $this->disableCaching = false;
     }
 
     /**

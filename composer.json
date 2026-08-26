@@ -19,7 +19,7 @@
         }
     ],
     "require": {
-        "php": "^8.3|^8.4",
+        "php": "^8.3||^8.4||^8.5",
         "ext-dom": "*",
         "ext-libxml": "*",
         "ext-simplexml": "*",
@@ -37,10 +37,10 @@
         "nunomaduro/collision": "^8.8.2",
         "larastan/larastan": "^3.7.2",
         "orchestra/testbench": "^11.0.0||^10.0.0||^9.0.0",
-        "pestphp/pest": "^4.1.1",
-        "pestphp/pest-plugin-arch": "^4.0",
-        "pestphp/pest-plugin-laravel": "^4.0",
-        "pestphp/pest-plugin-type-coverage": "^4.0.2",
+        "pestphp/pest": "^4.1.1||^5.0",
+        "pestphp/pest-plugin-arch": "^4.0||^5.0",
+        "pestphp/pest-plugin-laravel": "^4.0||^5.0",
+        "pestphp/pest-plugin-type-coverage": "^4.0.2||^5.0",
         "phpstan/extension-installer": "^1.4.3",
         "phpstan/phpstan-deprecation-rules": "^2.0.3",
         "phpstan/phpstan-phpunit": "^2.0.7",
@@ -69,14 +69,14 @@
             "rector",
             "pint --parallel"
         ],
-        "test:type-coverage": "pest --type-coverage --min=100",
+        "test:type-coverage": "@php -d memory_limit=1G vendor/bin/pest --type-coverage --min=100",
         "test:lint": [
             "rector --dry-run",
             "pint --parallel --test"
         ],
         "test:unit": "XDEBUG_MODE=coverage pest --parallel --coverage",
         "test:types": [
-            "phpstan"
+            "phpstan --memory-limit=1G"
         ],
         "test": [
             "@test:lint",
@@ -93,6 +93,8 @@
             "pestphp/pest-plugin": true,
             "php-http/discovery": true,
             "phpstan/extension-installer": true
+        },
+        "platform": {
         }
     },
     "extra": {

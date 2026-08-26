@@ -100,20 +100,17 @@ trait SupportEfactura
     {
         $request = new DownloadInvoiceRequest(downloadId: $downloadId);
 
-        if ($this->invalidateCache) {
+        if ($this->shouldInvalidateCache()) {
             $request->invalidateCache();
         }
 
-        if ($this->disableCaching) {
+        if ($this->isCachingDisabled()) {
             $request->disableCaching();
         }
 
-        // Reset cache flags after applying them for this request
-        $this->invalidateCache = false;
-        $this->disableCaching = false;
+        $this->consumeCacheFlags();
 
         return $this->send($request)->dtoOrFail();
-
     }
 
     /**
@@ -158,11 +155,10 @@ trait SupportEfactura
         $request = new UploadInvoiceRequest(cif: $cif, xml: $xml, standard: $standard, isExternal: $isExternal, isSelfInvoice: $isSelfInvoice, isLegalEnforcement: $isLegalEnforcement);
 
         return $this->send($request)->dtoOrFail();
-
     }
 
     /**
-     * Upload an e-invoice XML file or content to the ANAF system.
+     * Upload a B2C e-invoice XML file or content to the ANAF system (uploadb2c endpoint).
      *
      * @param  int  $cif  The Fiscal Identification Code of the entity.
      * @param  string  $xml  The XML content or path of the e-invoice to upload.
@@ -186,7 +182,6 @@ trait SupportEfactura
         $request->setB2C(true);
 
         return $this->send($request)->dtoOrFail();
-
     }
 
     /**
