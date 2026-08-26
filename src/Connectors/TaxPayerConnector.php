@@ -13,12 +13,21 @@ final class TaxPayerConnector extends Connector
     use AlwaysThrowOnErrors;
     use SupportTaxPayer;
 
+    public ?int $tries;
+
+    public ?int $retryInterval;
+
+    public ?bool $useExponentialBackoff;
+
     private int $timeoutInSeconds;
 
     public function __construct()
     {
 
         $this->timeoutInSeconds = (int) config('anaf.request_timeout', 15);
+        $this->tries = max(1, (int) config('anaf.retries.tries', 1));
+        $this->retryInterval = (int) config('anaf.retries.interval', 500);
+        $this->useExponentialBackoff = (bool) config('anaf.retries.exponential_backoff', true);
     }
 
     public function setTimeout(int $timeoutInSeconds): self

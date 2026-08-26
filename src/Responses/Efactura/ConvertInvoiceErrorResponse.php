@@ -9,6 +9,9 @@ use Saloon\Http\Response;
 
 readonly class ConvertInvoiceErrorResponse implements AnafResponse
 {
+    /**
+     * @param  array<int, mixed>  $errors
+     */
     public function __construct(
         public bool $success,
         public array $errors,

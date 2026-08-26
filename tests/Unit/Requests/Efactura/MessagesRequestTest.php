@@ -106,3 +106,7 @@ it('throws exception on bad request', function (): void {
     $connector->messages(cif: 29930516, days: 1);
 
 })->throws(AnafException::class, 'Parametrii zile si cif sunt obligatorii', 400);
+
+it('rejects days outside 1-60', function (int $days): void {
+    Anaf::eFactura('accessToken')->messages(8000000000, $days);
+})->with([0, 61, -1])->throws(InvalidArgumentException::class, 'The number of days must be between 1 and 60.');

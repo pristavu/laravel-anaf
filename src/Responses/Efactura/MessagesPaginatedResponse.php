@@ -12,6 +12,9 @@ use Saloon\Http\Response;
 
 readonly class MessagesPaginatedResponse implements AnafResponse
 {
+    /**
+     * @param  Collection<int, Message>  $messages
+     */
     public function __construct(
         public bool $success,
         public string $hash,

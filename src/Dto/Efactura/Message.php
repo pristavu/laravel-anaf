@@ -21,7 +21,7 @@ readonly class Message
     ) {}
 
     /**
-     * @param  array{data_creare: string, cif: string, id_solicitare: string, detalii: string, tip: string, id: string}  $data
+     * @param  array<string, mixed>  $data
      */
     public static function fromResponse(array $data): self
     {
@@ -30,21 +30,28 @@ readonly class Message
             cif: (int) $data['cif'],
             upload_id: (int) $data['id_solicitare'],
             download_id: (int) $data['id'],
-            created_at: Carbon::createFromFormat('YmdHi', $data['data_creare']),
+            created_at: Carbon::createFromFormat('YmdHi', (string) $data['data_creare']) ?: Carbon::now(),
             type: match ($data['tip']) {
                 'FACTURA TRIMISA' => MessageType::SENT,
                 'FACTURA PRIMITA' => MessageType::RECEIVED,
                 'ERORI FACTURA' => MessageType::ERROR,
                 default => MessageType::MESSAGE,
             },
-            description: $data['detalii'],
+            description: (string) $data['detalii'],
 
         );
     }
 
+    /**
+     * @return Collection<int, Message>
+     */
     public static function collect(Response $response): Collection
     {
-        return collect($response->json('mesaje', []))
-            ->map(fn (array $item): Message => self::fromResponse($item));
+        /** @var array<int, array<string, mixed>> $items */
+        $items = (array) $response->json('mesaje', []);
+
+        return collect($items)
+            ->map(fn (array $item): Message => self::fromResponse($item))
+            ->values();
     }
 }

@@ -10,6 +10,7 @@ use Pristavu\Anaf\Exceptions\AnafException;
 use Pristavu\Anaf\Responses\Efactura\UploadInvoiceErrorResponse;
 use Pristavu\Anaf\Responses\Efactura\UploadInvoiceResponse;
 use Pristavu\Anaf\Support\XmlToArray;
+use RuntimeException;
 use Saloon\Contracts\Body\HasBody;
 use Saloon\Enums\Method;
 use Saloon\Http\Request;
@@ -33,10 +34,10 @@ final class UploadInvoiceRequest extends Request implements HasBody
     public function __construct(
         private readonly int $cif,
         private readonly string $xml,
-        private readonly ?XmlStandard $standard = XmlStandard::UBL,
-        private readonly ?bool $isExternal = false,
-        private readonly ?bool $isSelfInvoice = false,
-        private readonly ?bool $isLegalEnforcement = false,
+        private readonly XmlStandard $standard = XmlStandard::UBL,
+        private readonly bool $isExternal = false,
+        private readonly bool $isSelfInvoice = false,
+        private readonly bool $isLegalEnforcement = false,
 
     ) {
         //
@@ -106,16 +107,22 @@ final class UploadInvoiceRequest extends Request implements HasBody
         return [
             'cif' => $this->cif,
             'standard' => $this->standard->value,
-            ...($this->isExternal === true ? ['extern' => 'DA'] : []),
-            ...($this->isSelfInvoice === true ? ['autofactura' => 'DA'] : []),
-            ...($this->isLegalEnforcement === true ? ['executare' => 'DA'] : []),
+            ...($this->isExternal ? ['extern' => 'DA'] : []),
+            ...($this->isSelfInvoice ? ['autofactura' => 'DA'] : []),
+            ...($this->isLegalEnforcement ? ['executare' => 'DA'] : []),
         ];
     }
 
     protected function defaultBody(): string
     {
         if (file_exists($this->xml)) {
-            return file_get_contents($this->xml);
+            $content = file_get_contents($this->xml);
+
+            if ($content === false) {
+                throw new RuntimeException(sprintf('Unable to read the XML file "%s".', $this->xml));
+            }
+
+            return $content;
         }
 
         return $this->xml;

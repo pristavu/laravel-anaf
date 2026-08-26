@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use Pristavu\Anaf\Dto\TaxPayer\VatStatus;
 use Pristavu\Anaf\Exceptions\AnafException;
 use Pristavu\Anaf\Facades\Anaf;
 use Pristavu\Anaf\Requests\TaxPayer\VatStatusBatchRequest;
+use Pristavu\Anaf\Responses\TaxPayer\VatStatusBatchResponse;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
 
@@ -29,10 +31,12 @@ it('can check VAT status for a batch of cifs', function (): void {
     $connector = Anaf::taxPayer()->withMockClient($mockClient);
     $response = $connector->vatStatuses(cifs: [29930516, 1590082, 14399840], date: '2024-01-01');
 
-    expect($response)->toBeArray()
-        ->and($response['success'])->toBeTrue()
-        ->and($response['found'])->toHaveCount(2)
-        ->and($response['not_found'])->toBe([14399840]);
+    expect($response)->toBeInstanceOf(VatStatusBatchResponse::class)
+        ->and($response->success)->toBeTrue()
+        ->and($response->found)->toHaveCount(2)
+        ->and($response->found->get(29930516))->toBeInstanceOf(VatStatus::class)
+        ->and($response->found->get(29930516)?->name)->toBe('FIRMA UNU')
+        ->and($response->notFound->all())->toBe([14399840]);
 });
 
 it('sends one body entry per cif with the query date', function (): void {
@@ -85,7 +89,7 @@ it('surfaces the anaf eroare body in thrown exceptions', function (): void {
 
     $connector = Anaf::taxPayer()->withMockClient($mockClient);
 
-    expect(fn (): array|object => $connector->vatStatuses(cifs: [29930516]))
+    expect(fn (): VatStatusBatchResponse => $connector->vatStatuses(cifs: [29930516]))
         ->toThrow(AnafException::class, 'Limita de 1 request/secunda a fost depasita');
 });
 
@@ -102,6 +106,7 @@ it('reports the anaf error body as an unsuccessful response', function (): void 
     $connector = Anaf::taxPayer()->withMockClient($mockClient);
     $response = $connector->vatStatuses(cifs: [29930516]);
 
-    expect($response['success'])->toBeFalse()
-        ->and($response['error'])->toBe('Serviciu indisponibil');
+    expect($response->success)->toBeFalse()
+        ->and($response->error)->toBe('Serviciu indisponibil')
+        ->and($response->found)->toBeEmpty();
 });

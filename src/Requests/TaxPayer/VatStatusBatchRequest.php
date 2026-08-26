@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Pristavu\Anaf\Requests\TaxPayer;
 
 use InvalidArgumentException;
+use Pristavu\Anaf\Dto\TaxPayer\VatStatus;
 use Pristavu\Anaf\Exceptions\AnafException;
+use Pristavu\Anaf\Responses\TaxPayer\VatStatusBatchResponse;
 use Pristavu\Anaf\Support\Validate;
 use Saloon\Contracts\Body\HasBody;
 use Saloon\Enums\Method;
@@ -78,25 +80,29 @@ class VatStatusBatchRequest extends Request implements HasBody
         );
     }
 
-    /**
-     * @return array{success: bool, error?: string, found?: array<int, array<string, mixed>>, not_found?: array<int, int>}
-     */
-    public function createDtoFromResponse(Response $response): array
+    public function createDtoFromResponse(Response $response): VatStatusBatchResponse
     {
         if ($response->json('eroare')) {
-            return [
-                'success' => false,
-                'error' => $response->json('eroare'),
-            ];
+            return new VatStatusBatchResponse(
+                success: false,
+                found: collect(),
+                notFound: collect(),
+                error: (string) $response->json('eroare'),
+            );
         }
 
-        return [
-            'success' => $response->status() === 200,
-            'found' => $response->json('found', []),
-            'not_found' => $response->json('notFound', []),
-        ];
+        return new VatStatusBatchResponse(
+            success: $response->status() === 200,
+            found: collect((array) $response->json('found', []))
+                ->map(fn (array $item): VatStatus => VatStatus::fromArray($item))
+                ->keyBy(fn (VatStatus $status): int => $status->cif),
+            notFound: collect((array) $response->json('notFound', []))->map(fn (mixed $cif): int => (int) $cif)->values(),
+        );
     }
 
+    /**
+     * @return array<int, array{cui: int, data: string|null}>
+     */
     protected function defaultBody(): array
     {
         return array_map(

@@ -8,6 +8,8 @@ use InvalidArgumentException;
 use Pristavu\Anaf\Connectors\EfacturaConnector;
 use Pristavu\Anaf\Connectors\OAuthConnector;
 use Pristavu\Anaf\Connectors\TaxPayerConnector;
+use Pristavu\Anaf\Models\AccessToken;
+use Saloon\Http\Auth\AccessTokenAuthenticator;
 
 final class Anaf
 {
@@ -38,12 +40,23 @@ final class Anaf
     /**
      * Create an Efactura connector to interact with the Efactura API.
      *
-     * @param  string  $accessToken  The OAuth2 access token.
+     * @param  string|AccessTokenAuthenticator|AccessToken  $accessToken  The OAuth2 access token, a Saloon
+     *                                                                    authenticator (auto-refreshed when expired) or an
+     *                                                                    AccessToken model (auto-refreshed and persisted).
      *
      * @see https://mfinante.gov.ro/static/10/eFactura/prezentare%20api%20efactura.pdf
      */
-    public function eFactura(string $accessToken): EfacturaConnector
+    public function eFactura(string|AccessTokenAuthenticator|AccessToken $accessToken): EfacturaConnector
     {
+        if ($accessToken instanceof AccessToken) {
+            $model = $accessToken;
+
+            return (new EfacturaConnector($model->authenticator()))
+                ->onTokenRefresh(function (AccessTokenAuthenticator $authenticator) use ($model): void {
+                    $model->storeAuthenticator($authenticator);
+                });
+        }
+
         return new EfacturaConnector($accessToken);
     }
 

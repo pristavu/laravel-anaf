@@ -6,5 +6,8 @@ namespace Pristavu\Anaf\Contracts;
 
 interface Arrayable
 {
+    /**
+     * @return array<string, mixed>
+     */
     public function toArray(): array;
 }

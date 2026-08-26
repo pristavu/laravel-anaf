@@ -70,6 +70,17 @@ anaf()->eFactura(...);
 anaf()->taxPayer(...);
 ```
 ---
+## Retries
+
+ANAF endpoints are occasionally flaky (timeouts, 5xx). You can enable automatic retries for the eFactura and TaxPayer connectors via `.env`:
+
+```
+ANAF_RETRY_TRIES=3                     # total attempts (1 = no retries)
+ANAF_RETRY_INTERVAL=500                # base delay in milliseconds
+ANAF_RETRY_EXPONENTIAL_BACKOFF=true    # 500ms, 1s, 2s, ...
+```
+
+---
 ## OAuth2 usage
 
 Add the following to your `.env` file:
@@ -187,7 +198,7 @@ if ($authenticator->hasExpired()) {
     
     // or update the existing token model in database
     $accessToken->update([
-        'token' => $authenticator->getAccessToken(),
+        'access_token' => $authenticator->getAccessToken(),
         'refresh_token' => $authenticator->getRefreshToken(),
         'expires_at' => $authenticator->getExpiresAt(),
     ]);
@@ -209,6 +220,23 @@ $accessToken = Pristavu\Anaf\Models\AccessToken::query()->where('user_id', auth(
 
 // initialize the efactura connector / client
 $connector = Pristavu\Anaf\Facades\Anaf::eFactura(accessToken: $accessToken);
+```
+
+#### Automatic token refresh
+
+Instead of a plain string you can pass an `AccessTokenAuthenticator` or the `AccessToken` model.
+When the token has expired (and a refresh token is available), the connector refreshes it
+transparently before the request using `Anaf::oauth()` (so `ANAF_CLIENT_ID` / `ANAF_CLIENT_SECRET` must be set):
+
+```php
+// AccessToken model: refreshed tokens are persisted on the model automatically
+$model = Pristavu\Anaf\Models\AccessToken::query()->where('user_id', auth()->id())->firstOrFail();
+$connector = Pristavu\Anaf\Facades\Anaf::eFactura($model);
+
+// Saloon authenticator: persist the refreshed token yourself
+$authenticator = \Saloon\Http\Auth\AccessTokenAuthenticator::unserialize(session()->cache()->get('anaf_oauth_authenticator'));
+$connector = Pristavu\Anaf\Facades\Anaf::eFactura($authenticator)
+    ->onTokenRefresh(fn ($refreshed) => session()->cache()->put('anaf_oauth_authenticator', $refreshed->serialize()));
 ```
 
 ### Switching to test mode (sandbox)
@@ -242,6 +270,24 @@ $connector->disableCaching()->downloadInvoice(downloadId: $downloadId);
 // or for invalidating cached content before downloading again:
 $connector->invalidateCache()->downloadInvoice(downloadId: $downloadId);
 ```
+
+### Rate limiting
+
+ANAF enforces daily quotas per endpoint and bans clients that exceed them. The connector keeps
+client-side counters (shared between processes through a Laravel cache store) and throws
+`Saloon\RateLimitPlugin\Exceptions\RateLimitReachedException` instead of sending a request that would
+exceed a quota. Counters are scoped per access token.
+
+```
+ANAF_EFACTURA_RATE_LIMIT_ENABLED=true
+ANAF_EFACTURA_RATE_LIMIT_STORE=redis      # defaults to ANAF_EFACTURA_CACHE_STORE
+ANAF_EFACTURA_RATE_LIMIT_MESSAGES=1000    # listaMesaje / listaMesajePaginatie, per day
+ANAF_EFACTURA_RATE_LIMIT_UPLOAD=1000      # upload / uploadb2c, per day
+ANAF_EFACTURA_RATE_LIMIT_STATUS=1000      # stareMesaj, per day
+ANAF_EFACTURA_RATE_LIMIT_DOWNLOAD=10      # descarcare, per day and download id
+```
+
+The defaults are conservative; adjust them to the limits published by ANAF for your integration.
 
 ### Retrieving messages/invoices
 
@@ -312,6 +358,27 @@ if($response->success){
 // retrieve any messages/invoices  for cif 123456 from last 10 days (paginated page 2)
 $period = now()->subDays(10)->toPeriod(now());
 $response = $connector->messagesPaginated(cif: 123456, period: $period, page: 2);
+```
+
+### Iterating over all messages/invoices
+
+`allMessages()` returns a `LazyCollection` that fetches pages on demand:
+
+```php
+$period = Carbon\CarbonPeriod::create(now()->subDays(30), now());
+
+$connector->allMessages(cif: 123456, period: $period, type: MessageType::RECEIVED)
+    ->each(function (Message $message): void {
+        // pages are requested as you iterate
+    });
+```
+
+### Debugging from the console
+
+```bash
+php artisan anaf:messages 123456 --days=7 --type=received --token=<access-token>
+php artisan anaf:messages 123456 --user=1   # uses the token stored for user_id 1 in access_tokens
+php artisan anaf:messages 123456 --user=1 --test
 ```
 
 ### Downloading messages/invoices
@@ -432,7 +499,31 @@ $connector = Pristavu\Anaf\Facades\Anaf::taxPayer();
 ### Checking VAT status
 
 ```php
-$vatStatus = $connector->vatStatus(cif: 123456, date: '2023-12-31');
+$response = $connector->vatStatus(cif: 123456, date: '2023-12-31'); // VatStatusResponse
+
+if ($response->success && $response->data) {
+    $status = $response->data; // Pristavu\Anaf\Dto\TaxPayer\VatStatus
+    $status->name;                // denumire
+    $status->address;             // adresa
+    $status->registration_number; // nrRegCom
+    $status->caen_code;
+    $status->vat_payer;           // inregistrare_scop_Tva.scpTVA
+    $status->vat_on_collection;   // inregistrare_RTVAI.statusTvaIncasare
+    $status->split_vat;
+    $status->inactive;            // stare_inactiv.statusInactivi
+    $status->efactura_registered; // statusRO_e_Factura
+    $status->raw;                 // full ANAF payload for anything not mapped
+} else {
+    $response->error;
+}
+```
+
+You can also validate CIFs in form requests with the bundled rule:
+
+```php
+use Pristavu\Anaf\Rules\Cif;
+
+$request->validate(['cif' => ['required', new Cif()]]);
 ```
 
 ### Checking VAT status in batch
@@ -440,15 +531,16 @@ $vatStatus = $connector->vatStatus(cif: 123456, date: '2023-12-31');
 Up to 100 CIFs per request (ANAF's documented limit, alongside 1 request/second):
 
 ```php
-$statuses = $connector->vatStatuses(cifs: [123456, 654321], date: '2023-12-31');
+$response = $connector->vatStatuses(cifs: [123456, 654321], date: '2023-12-31'); // VatStatusBatchResponse
 
-// $statuses['found']     — one entry per known CIF, verbatim from ANAF
-// $statuses['not_found'] — CIFs unknown to ANAF
+$response->found;    // Collection<int, VatStatus> keyed by CIF
+$response->notFound; // Collection<int, int> — CIFs unknown to ANAF
+$response->found->get(123456)?->vat_payer;
 ```
 
 ### Routing through a proxy
 
-Requests to the public web services can be routed through an HTTP(S) proxy
+Requests (both the public web services and eFactura) can be routed through an HTTP(S) proxy
 (e.g. a static egress IP) by setting `ANAF_PROXY` in your `.env`:
 
 ```
@@ -458,7 +550,13 @@ ANAF_PROXY=http://user:pass@proxy.example.com:8080
 ### Retrieving balance sheet
 
 ```php
-$balanceSheet = $connector->balanceSheet(cif: 123456, year: 2022);
+$response = $connector->balanceSheet(cif: 123456, year: 2022); // BalanceSheetResponse
+
+$sheet = $response->data; // Pristavu\Anaf\Dto\TaxPayer\BalanceSheet
+$sheet->name;
+$sheet->caen_code;
+$sheet->indicators;             // Collection<int, BalanceSheetIndicator> (code, name, value)
+$sheet->indicator('I13')?->value; // e.g. cifra de afaceri neta
 ```
 
 ---
@@ -466,7 +564,8 @@ $balanceSheet = $connector->balanceSheet(cif: 123456, year: 2022);
 ## Testing
 
 ```bash
-composer test
+composer test          # lint, phpstan (level 8), type coverage, unit tests
+composer test:mutate   # mutation testing (requires a coverage driver such as xdebug or pcov)
 ```
 
 ### Using the fake client
@@ -503,7 +602,7 @@ test('my test', function () {
     $messages = $connector->withMockClient($mockClient)->messages(cif: 123456, days: 60);
     
     // assert
-    expect($messages)->toBeArray();    
+    expect($messages)->toBeInstanceOf(Pristavu\Anaf\Responses\Efactura\MessagesResponse::class);
 });
 ```
 
