@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pristavu\Anaf\Connectors;
 
 use Closure;
+use Override;
 use Pristavu\Anaf\Anaf;
 use Pristavu\Anaf\Concerns\SupportEfactura;
 use Pristavu\Anaf\Requests\Efactura\DownloadInvoiceRequest;
@@ -123,6 +124,7 @@ final class EfacturaConnector extends Connector
         return $refreshed;
     }
 
+    #[Override]
     public function boot(PendingRequest $pendingRequest): void
     {
         $this->currentRequest = $pendingRequest->getRequest();

@@ -125,8 +125,13 @@ class Extract implements Arrayable
 
         for ($index = 0; $index < $zip->numFiles; $index++) {
             $name = $zip->getNameIndex($index);
-
-            if ($name === false || str_ends_with($name, '/') || ! str_ends_with(mb_strtolower($name), '.xml')) {
+            if ($name === false) {
+                continue;
+            }
+            if (str_ends_with($name, '/')) {
+                continue;
+            }
+            if (! str_ends_with(mb_strtolower($name), '.xml')) {
                 continue;
             }
 

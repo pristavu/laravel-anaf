@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Override;
 use Pristavu\Anaf\Database\Factories\AccessTokenFactory;
 use Saloon\Http\Auth\AccessTokenAuthenticator;
 
@@ -67,6 +68,7 @@ final class AccessToken extends Model
      *
      * @return array<string, string>
      */
+    #[Override]
     protected function casts(): array
     {
         return [
