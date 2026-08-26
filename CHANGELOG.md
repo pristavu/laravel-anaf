@@ -2,6 +2,15 @@
 
 All notable changes to `laravel-anaf` will be documented in this file.
 
+## v0.5.0 - 2026-08-26
+
+### What's Changed
+
+* PHP 8.5 support, Pest 5 and eFactura cache config fix by @pristavu in https://github.com/pristavu/laravel-anaf/pull/8
+* Retries, rate limiting, token auto-refresh, typed TaxPayer DTOs and fixes by @pristavu in https://github.com/pristavu/laravel-anaf/pull/9
+
+**Full Changelog**: https://github.com/pristavu/laravel-anaf/compare/v0.4.0...v0.5.0
+
 ## Unreleased
 
 ### What's Changed
