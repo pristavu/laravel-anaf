@@ -264,9 +264,15 @@ final class EfacturaConnector extends Connector
 
     protected function getLimiterPrefix(): string
     {
-        $token = $this->accessToken instanceof AccessTokenAuthenticator
-            ? $this->accessToken->getAccessToken()
-            : $this->accessToken;
+        // Use the current authenticator so counters follow the token after a transparent refresh.
+        $authenticator = $this->getAuthenticator();
+
+        $token = match (true) {
+            $authenticator instanceof AccessTokenAuthenticator => $authenticator->getAccessToken(),
+            $authenticator instanceof TokenAuthenticator => $authenticator->token,
+            $this->accessToken instanceof AccessTokenAuthenticator => $this->accessToken->getAccessToken(),
+            default => $this->accessToken,
+        };
 
         return 'anaf_efactura_'.mb_substr(hash('sha256', $token), 0, 16);
     }

@@ -31,7 +31,8 @@
         "saloonphp/cache-plugin": "^3.0",
         "saloonphp/rate-limit-plugin": "^2.5",
         "saloonphp/saloon": "^4.0",
-        "spatie/laravel-package-tools": "^1.92.7"
+        "spatie/laravel-package-tools": "^1.92.7",
+        "symfony/polyfill-mbstring": "^1.31"
     },
     "require-dev": {
         "laravel/pint": "^1.25.1",

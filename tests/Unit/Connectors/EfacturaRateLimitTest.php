@@ -94,3 +94,22 @@ it('passes the configured proxy to efactura requests', function (): void {
 
     expect($pending->config()->get('proxy'))->toBe('http://proxy.example.com:8080');
 });
+
+it('scopes counters to the refreshed token after a transparent refresh', function (): void {
+    config()->set('anaf.efactura.rate_limit.per_day.messages', 1);
+
+    $oauthMock = new MockClient([Saloon\Http\OAuth2\GetRefreshTokenRequest::class => MockResponse::make(body: ['access_token' => 'NEW', 'refresh_token' => 'R2', 'expires_in' => 3600], status: 200)]);
+    $efacturaMock = new MockClient([MessagesRequest::class => messagesResponse()]);
+
+    $expired = new Saloon\Http\Auth\AccessTokenAuthenticator('OLD', 'R1', new DateTimeImmutable('-1 hour'));
+    (new EfacturaConnector($expired))
+        ->usingOAuthConnector(Pristavu\Anaf\Facades\Anaf::oauth('id', 'secret', 'http://localhost/cb')->withMockClient($oauthMock))
+        ->withMockClient($efacturaMock)
+        ->messages(8000000000, 1);
+
+    // The counter was recorded under the NEW token, not the expired one.
+    expect(fn (): Pristavu\Anaf\Responses\Efactura\MessagesResponse|\Pristavu\Anaf\Responses\Efactura\ErrorResponse => (new EfacturaConnector('NEW'))->withMockClient($efacturaMock)->messages(8000000000, 1))
+        ->toThrow(RateLimitReachedException::class);
+    (new EfacturaConnector('OLD'))->withMockClient($efacturaMock)->messages(8000000000, 1);
+    $efacturaMock->assertSentCount(2);
+});
